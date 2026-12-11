@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum PhotoStatus {
+  UPLOADING
+  READY
+  FAILED
+}
+
+enum FaceStatus {
+  PENDING
+  PROCESSING
+  INDEXED
+  NO_FACES
+  FAILED
+  SKIPPED
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Event {
+  id                String           @id @default(cuid())
+  name              String
+  slug              String           @unique
+  eventDate         DateTime?
+  pinHash           String?
+  isPublished       Boolean          @default(true)
+  faceSearchEnabled Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  photos            Photo[]
+  faces             PhotoFace[]
+  customers         CustomerAccess[]
+}
+
+model Photo {
+  id            String      @id
+  eventId       String
+  event         Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  fileName      String
+  contentType   String
+  sha256        String
+  originalKey   String
+  previewKey    String
+  thumbKey      String
+  sizeBytes     Int         @default(0)
+  storageBytes  Int         @default(0)
+  width         Int?
+  height        Int?
+  status        PhotoStatus @default(UPLOADING)
+  uploadId      String?
+  faceStatus    FaceStatus  @default(PENDING)
+  faceError     String?
+  faceAttempts  Int         @default(0)
+  faceUpdatedAt DateTime?
+  createdAt     DateTime    @default(now())
+  faces         PhotoFace[]
+
+  @@unique([eventId, sha256])
+  @@index([eventId, status, createdAt])
+  @@index([eventId, faceStatus])
+}
+
+model PhotoFace {
+  id             String   @id @default(cuid())
+  photoId        String
+  photo          Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  eventId        String
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  externalFaceId String
+  boundingBox    Json?
+  confidence     Float?
+  createdAt      DateTime @default(now())
+
+  @@unique([eventId, externalFaceId])
+  @@index([photoId])
+}
+
+model CustomerAccess {
+  id                 String    @id @default(cuid())
+  eventId            String
+  event              Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  phone              String
+  verifiedAt         DateTime?
+  biometricConsentAt DateTime?
+  lastSeenAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@unique([eventId, phone])
+}
+
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}
